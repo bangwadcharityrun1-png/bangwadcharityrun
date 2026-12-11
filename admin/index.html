@@ -6,4 +6,44 @@
       <a data-roles="superadmin,admin" href="payment.html">PromptPay / Telegram</a>
       <a data-roles="superadmin,admin,approver,viewer" href="applicants.html">ผู้สมัคร</a>
       <a data-roles="superadmin" href="users.html">ผู้ดูแลระบบ</a>
-    </aside><section class="admin-main"><div class="admin-head"><div><h1>Dashboard</h1><p class="muted">ภาพรวมระบบรับสมัคร</p></div></div><div id="adminMsg"></div><div class="grid2"><div class="card"><span class="muted">ผู้สมัครทั้งหมด</span><h2 id="total">-</h2></div><div class="card"><span class="muted">รออนุมัติ</span><h2 id="pending">-</h2><a href="applicants.html?status=pending" style="font-weight:800;color:#6d28d9">ไปหน้าอนุมัติ →</a></div></div><div class="card" style="margin-top:16px"><h3>ล่าสุด</h3><div class="table-wrap"><table class="table"><thead><tr><th>ใบสมัคร</th><th>BIB</th><th>ชื่อ</th><th>ประเภท</th><th>สถานะ</th><th>วันที่</th></tr></thead><tbody id="rows"></tbody></table></div></div></section></div></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="../config.js"></script><script src="../js/app.js"></script><script src="js/admin.js"></script><script>(async()=>{if(!await ADMIN.guard(['superadmin','admin','approver','viewer']))return;const e=await ADMIN.event();const {data,error}=await sb.from('registrations').select('application_no,bib_number,first_name,last_name,status,created_at,event_categories(code),payments(status)').eq('event_id',e.id).order('created_at',{ascending:false}).limit(100);if(error){ADMIN.toast(error.message,'error');return}document.querySelector('#total').textContent=data.length;document.querySelector('#pending').textContent=data.filter(x=>x.status==='pending').length;document.querySelector('#rows').innerHTML=data.slice(0,15).map(r=>`<tr><td>${APP.esc(r.application_no)}</td><td>${APP.esc(r.bib_number||'-')}</td><td>${APP.esc(r.first_name+' '+r.last_name)}</td><td>${APP.esc(r.event_categories?.code||'')}</td><td><span class="pill ${r.status}">${r.status}</span></td><td>${new Date(r.created_at).toLocaleString('th-TH')}</td></tr>`).join('')})();</script></body></html>
+    </aside><section class="admin-main"><div class="admin-head"><div><h1>Dashboard</h1><p class="muted">ภาพรวมระบบรับสมัคร</p></div></div><div id="adminMsg"></div><div class="grid2"><div class="card"><span class="muted">ผู้สมัครทั้งหมด</span><h2 id="total">-</h2></div><div class="card"><span class="muted">รออนุมัติ</span><h2 id="pending">-</h2><a href="applicants.html?status=pending" style="font-weight:800;color:#6d28d9">ไปหน้าอนุมัติ →</a></div></div><div class="card" style="margin-top:16px"><h3>ล่าสุด</h3><div class="table-wrap"><table class="table"><thead><tr><th>ใบสมัคร</th><th>BIB</th><th>ชื่อ</th><th>ประเภท</th><th>สถานะ</th><th>วันที่</th></tr></thead><tbody id="rows"></tbody></table></div></div></section></div></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="../config.js"></script><script src="../js/app.js"></script><script src="js/admin.js"></script><script>
+(async () => {
+  if (!await ADMIN.guard(['superadmin', 'admin', 'approver', 'viewer'])) return;
+
+  try {
+    const event = await ADMIN.event();
+    const [total, pending, recent] = await Promise.all([
+      sb.from('registrations')
+        .select('id', { count: 'exact', head: true })
+        .eq('event_id', event.id),
+      sb.from('registrations')
+        .select('id', { count: 'exact', head: true })
+        .eq('event_id', event.id)
+        .eq('status', 'pending'),
+      sb.from('registrations')
+        .select('application_no,bib_number,first_name,last_name,status,created_at,event_categories(code)')
+        .eq('event_id', event.id)
+        .order('created_at', { ascending: false })
+        .limit(15)
+    ]);
+
+    const error = total.error || pending.error || recent.error;
+    if (error) throw error;
+
+    document.querySelector('#total').textContent = total.count ?? '-';
+    document.querySelector('#pending').textContent = pending.count ?? '-';
+    document.querySelector('#rows').innerHTML = recent.data.map(row => `
+      <tr>
+        <td>${APP.esc(row.application_no)}</td>
+        <td>${APP.esc(row.bib_number || '-')}</td>
+        <td>${APP.esc(row.first_name + ' ' + row.last_name)}</td>
+        <td>${APP.esc(row.event_categories?.code || '')}</td>
+        <td><span class="pill ${APP.esc(row.status)}">${APP.esc(row.status)}</span></td>
+        <td>${new Date(row.created_at).toLocaleString('th-TH')}</td>
+      </tr>
+    `).join('');
+  } catch (error) {
+    ADMIN.toast(error.message, 'error');
+  }
+})();
+</script></body></html>
