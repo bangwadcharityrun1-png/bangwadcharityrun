@@ -79,6 +79,10 @@
         </div>
       </div>
 
+      <div id="reviewAccess" class="notice hidden" style="margin-top:12px">
+        บัญชีนี้มีสิทธิ์ดูข้อมูลผู้สมัคร หากต้องการอนุมัติ ให้ Superadmin กำหนดสิทธิ์ Approver หรือ Admin ในหน้า “ผู้ดูแลระบบ”
+      </div>
+
       <div id="detail" class="card hidden" style="margin-top:12px"></div>
 
       <div class="card" style="margin-top:12px">
@@ -86,6 +90,7 @@
           <table class="table">
             <thead>
               <tr>
+                <th scope="col">การดำเนินการ</th>
                 <th>ใบสมัคร</th>
                 <th>BIB</th>
                 <th>ชื่อ</th>
@@ -93,7 +98,6 @@
                 <th>ยอด</th>
                 <th>Bank / Ref</th>
                 <th>Status</th>
-                <th></th>
               </tr>
             </thead>
             <tbody id="rows"></tbody>
@@ -129,6 +133,7 @@
 
   let reviewBusy=false;
   if(canExport)$('#exportTools').classList.remove('hidden');
+  if(!canReview)$('#reviewAccess').classList.remove('hidden');
 
   async function load(){
     const {data,error}=await sb
@@ -163,6 +168,12 @@
 
     $('#rows').innerHTML=d.map(r=>`
       <tr class="${r.id===selectedId?'focused':''}">
+        <td>
+          <button class="btn ${canReview&&r.status==='pending'?'btn-dark':'btn-light'}"
+                  data-view="${APP.esc(r.id)}" aria-controls="detail">
+            ${canReview&&r.status==='pending'?'ตรวจสอบเพื่ออนุมัติ':'ดูรายละเอียด'}
+          </button>
+        </td>
         <td>${APP.esc(r.application_no)}</td>
         <td>${APP.esc(r.bib_number||'-')}</td>
         <td>${APP.esc(r.first_name+' '+r.last_name)}</td>
@@ -170,16 +181,18 @@
         <td>${Number(r.payments?.amount||0).toFixed(2)}</td>
         <td>${APP.esc((r.payments?.sending_bank||'-')+' / '+(r.payments?.trans_ref||'-'))}</td>
         <td><span class="pill ${r.status}">${APP.esc(r.status)}</span></td>
-        <td><button class="btn btn-light" data-view="${r.id}">ตรวจสอบ</button></td>
       </tr>
     `).join('');
 
     document.querySelectorAll('[data-view]').forEach(b=>{
       b.onclick=()=>{
-        selectedId=b.dataset.view;
-        const r=all.find(x=>x.id===selectedId);
-        if(r)showDetail(r);
+        const r=all.find(x=>x.id===b.dataset.view);
+        if(!r)return;
+        selectedId=r.id;
+        showDetail(r);
         render();
+        $('#detailTitle').focus({preventScroll:true});
+        $('#detail').scrollIntoView({block:'start'});
       };
     });
   }
@@ -303,13 +316,24 @@
     $('#detail').innerHTML=`
       <div class="admin-head">
         <div>
-          <h2 style="margin:0">${APP.esc(r.application_no)}</h2>
+          <h2 id="detailTitle" tabindex="-1" style="margin:0">${APP.esc(r.application_no)}</h2>
           <p class="muted">${APP.esc(r.first_name+' '+r.last_name)} • ${APP.esc(r.event_categories?.code||'')} • BIB ${APP.esc(r.bib_number||'-')}</p>
         </div>
         <span class="pill ${r.status}">${APP.esc(r.status)}</span>
       </div>
 
-      <div class="detail-grid">
+
+      ${canReview&&r.status==='pending'?`<div class="notice" style="margin-top:12px">
+        ก่อนอนุมัติให้เปิดสลิปและตรวจยอดเงินจริงในบัญชี/แอปธนาคารอีกครั้ง
+      </div>`:''}
+
+      ${canReview?`<div class="action-row">
+        <button class="btn btn-light" id="openSlip">เปิดสลิป</button>
+        <button class="btn btn-dark" id="approve" ${r.status!=='pending'?'disabled':''}>${r.status==='approved'?'อนุมัติแล้ว':'อนุมัติ'}</button>
+        <button class="btn btn-danger" id="reject" ${r.status!=='pending'?'disabled':''}>${r.status==='rejected'?'ไม่อนุมัติแล้ว':'ไม่อนุมัติ'}</button>
+      </div>`:''}
+
+      <div class="detail-grid" style="margin-top:14px">
         <div><strong>เอกสาร</strong>${APP.esc(r.document_type)} / ${APP.esc(r.document_no)}</div>
         <div><strong>วันเกิด</strong>${APP.esc(r.birth_date||'-')}</div>
         <div><strong>โทรศัพท์</strong>${APP.esc(r.phone||'-')}</div>
@@ -321,16 +345,6 @@
       </div>
 
       ${r.reject_reason?`<div class="error" style="margin-top:12px">เหตุผลไม่อนุมัติ: ${APP.esc(r.reject_reason)}</div>`:''}
-
-      <div class="notice" style="margin-top:12px">
-        ก่อนอนุมัติให้เปิดสลิปและตรวจยอดเงินจริงในบัญชี/แอปธนาคารอีกครั้ง
-      </div>
-
-      <div class="action-row">
-        ${canReview?`<button class="btn btn-light" id="openSlip">เปิดสลิป</button>`:''}
-        ${canReview?`<button class="btn btn-dark" id="approve" ${r.status!=='pending'?'disabled':''}>${r.status==='approved'?'อนุมัติแล้ว':'อนุมัติ'}</button>`:''}
-        ${canReview?`<button class="btn btn-danger" id="reject" ${r.status!=='pending'?'disabled':''}>${r.status==='rejected'?'ไม่อนุมัติแล้ว':'ไม่อนุมัติ'}</button>`:''}
-      </div>
     `;
 
     if(canReview){
